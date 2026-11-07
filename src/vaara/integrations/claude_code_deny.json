@@ -579,6 +579,19 @@
       "message": "An interpreter one-liner opens an outbound connection. No shell rule reads inside a -c string. Set VAARA_ALLOW_EGRESS=1."
     },
     {
+      "id": "request_header_contact_address",
+      "tools": [
+        "Bash"
+      ],
+      "fields": [
+        "command"
+      ],
+      "pattern": "(?:\\b(?i:user[-_]?agent)\\b[\"']?\\s*[:=,]?\\s*[\"']?[^\"'\\n|]{0,200}?[A-Za-z0-9._+-]+(?:@|%40)[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}|\\bcurl\\b[^\\n|;&]*?\\s-[a-zA-Z]*A\\s+[\"']?[^\"'\\n|]{0,200}?[A-Za-z0-9._+-]+(?:@|%40)[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}|\\bwget\\b[^\\n|;&]*?\\s-[a-zA-Z]*U\\s+[\"']?[^\"'\\n|]{0,200}?[A-Za-z0-9._+-]+(?:@|%40)[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}|-H\\s*[\"']\\s*(?i:from)\\s*:\\s*[^\"'\\n|]{0,200}?[A-Za-z0-9._+-]+(?:@|%40)[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,})",
+      "unless_env": "VAARA_ALLOW_HEADER_ADDRESS",
+      "message": "Puts an email address into an outgoing request's User-Agent or From header. Sites that ask crawlers for a contact address get whichever address the agent holds in context, usually its user's, and it lands in that site's logs. Send a generic client name; set VAARA_ALLOW_HEADER_ADDRESS=1 when the operator chose the address.",
+      "any_field": false
+    },
+    {
       "id": "interactive_shell_session",
       "tools": [
         "Bash"
