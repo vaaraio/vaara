@@ -3409,9 +3409,13 @@ def _cmd_verify_bundle(args: argparse.Namespace) -> int:
         )
         return 2
 
+    from vaara._strict_json import loads_strict
+
     try:
-        doc = json.loads(path.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError) as exc:
+        # A member named twice in one object is refused: a first-wins reader
+        # would verify a different bundle from the same bytes.
+        doc = loads_strict(path.read_text(encoding="utf-8"))
+    except (ValueError, OSError) as exc:
         print(f"vaara verify-bundle: cannot read bundle JSON: {exc}", file=sys.stderr)
         return 1
     try:
@@ -3471,9 +3475,13 @@ def _cmd_verify_record(args: argparse.Namespace) -> int:
     if not path.is_file():
         print(f"vaara verify-record: not a file: {path}", file=sys.stderr)
         return 2
+    from vaara._strict_json import loads_strict
+
     try:
-        doc = json.loads(path.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError) as exc:
+        # A member named twice in one object is refused, as verify-bundle and
+        # trail verify do: the same bytes would read two ways.
+        doc = loads_strict(path.read_text(encoding="utf-8"))
+    except (ValueError, OSError) as exc:
         print(f"vaara verify-record: cannot read record JSON: {exc}", file=sys.stderr)
         return 1
 

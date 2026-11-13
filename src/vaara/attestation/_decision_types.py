@@ -290,10 +290,16 @@ def decision_record_from_dict(d: dict[str, Any]) -> DecisionRecord:
     if anchors is not None and (
             not isinstance(anchors, list) or not all(isinstance(a, dict) for a in anchors)):
         raise AttestationError("decision record timestampAnchors must be a list of objects")
+    back_link = back_link_from_dict(d["backLink"])
+    # The emitter refuses an untagged digest and the CDDL requires the tag;
+    # a reader that took one would be assuming the algorithm.
+    if not isinstance(back_link.attestation_digest, str) or not (
+            back_link.attestation_digest.startswith("sha256:")):
+        raise AttestationError("backLink.attestationDigest MUST be a 'sha256:' digest")
     return DecisionRecord(
         version=d["version"],
         alg=d["alg"],
-        back_link=back_link_from_dict(d["backLink"]),
+        back_link=back_link,
         decision_derived=decision_from_dict(d["decisionDerived"]),
         issuer_asserted=receipt_asserted_from_dict(d["issuerAsserted"]),
         signature=d["signature"],
