@@ -461,6 +461,9 @@ detects from the receipts alone: the highest running count names how many exist,
 so a short set is self-evidently incomplete and the absent `seq` is named. This
 needs no issuer access and no external witness. The `tests/vectors/contiguity_v0/`
 vectors and the `vaara verify-contiguity` surface carry that check.
+A held set with no completeness block for the boundary and no seal is EMPTY: a
+distinct verdict, never a pass, since nothing held proves nothing. Only a seal
+with `total: 0` states that a run had no decisions.
 
 The per-record running count alone cannot tell a pure tail truncation (holding
 `0..k` with nothing after) from a complete stream, since the latest held count is
