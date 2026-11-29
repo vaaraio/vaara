@@ -522,7 +522,14 @@ def verify_receipt_body(
         raise ValueError(f"not a decision receipt: {exc}") from None
     signature_ok = verify_decision_signature(record, verifying_material=public_key)
     ref = envelope.get("decisionDerived", {}).get("evidenceRef", {})
-    evidence_ok = ref.get("digest") == _digest(evidence)
+    try:
+        evidence_digest = _digest(evidence)
+    except AttestationError as exc:
+        # A float anywhere in the evidence: JCS as the profile pins it has no
+        # form for it, so no signer computed this digest. Refused like any
+        # other non-receipt, so a batch verifier reports it and goes on.
+        raise ValueError(f"not a decision receipt: evidence {exc}") from None
+    evidence_ok = ref.get("digest") == evidence_digest
     trail_ok: Optional[bool] = None
     detail = ""
     if trail_hashes is not None:
