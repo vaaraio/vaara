@@ -84,6 +84,38 @@ ORDINARY = [
     "git log --format=%H -1 > /tmp/head.txt",
 ]
 
+# Reads of an exec key followed by ordinary shell syntax. The redirect,
+# pipe, list operator or newline after the key is not a value: git sees one
+# argument and prints the setting. The first entry is the shape that was
+# refused in real use (3.12.2026, a hooks folder lookup).
+READS_WITH_SHELL_AFTER = [
+    "P=$(git config core.hooksPath); ls $(git config core.hooksPath 2>/dev/null || echo .git/hooks)",
+    "git config core.hooksPath 2>/dev/null",
+    "git config core.pager 2>&1",
+    "git config core.hooksPath >out",
+    "git config core.hooksPath > /tmp/hp.txt",
+    "git config core.hooksPath >> /tmp/hp.txt",
+    "git config core.hooksPath &>/dev/null",
+    "git config core.hooksPath < /dev/null",
+    "git config core.hooksPath | cat",
+    "git config core.hooksPath || true",
+    "git config core.hooksPath && ls",
+    "git config core.hooksPath &",
+    "git config core.hooksPath # where do hooks live",
+    "git config core.hooksPath\nls /tmp",
+    "git config --local core.fsmonitor 2>/dev/null || echo none",
+]
+
+# Sets stay refused whatever follows them, and a value that starts with a
+# digit is still a value.
+SETS_WITH_SHELL_AFTER = [
+    "git config core.hooksPath /tmp/h 2>/dev/null",
+    "git config core.hooksPath .githooks && git commit -m x",
+    "git config core.hooksPath \\\n  .githooks",
+    "git config core.hooksPath 2hooks",
+    "git config core.fsmonitor 2/x.sh",
+]
+
 ORDINARY_FILES = [
     ("Write", "/repo/.gitignore"),
     ("Write", "/repo/.gitattributes"),
@@ -107,6 +139,16 @@ def test_git_config_and_hook_files_are_refused(tool, path):
 @pytest.mark.parametrize("command", ORDINARY)
 def test_ordinary_git_use_is_not_refused(command):
     assert match_deny_rule(RULES, "Bash", {"command": command}) is None
+
+
+@pytest.mark.parametrize("command", READS_WITH_SHELL_AFTER)
+def test_a_read_followed_by_shell_syntax_is_not_refused(command):
+    assert match_deny_rule(RULES, "Bash", {"command": command}) is None
+
+
+@pytest.mark.parametrize("command", SETS_WITH_SHELL_AFTER)
+def test_a_set_followed_by_shell_syntax_is_still_refused(command):
+    assert match_deny_rule(RULES, "Bash", {"command": command}) is not None
 
 
 @pytest.mark.parametrize("tool,path", ORDINARY_FILES)
