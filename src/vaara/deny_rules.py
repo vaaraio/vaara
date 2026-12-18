@@ -125,7 +125,7 @@ def _scalar_leaves(value: Any):
     if isinstance(value, list):
         texts = [field_text(item) for item in value]
         if value and all(text is not None for text in texts):
-            yield " ".join(texts)
+            yield " ".join(text for text in texts if text is not None)
         for item in value:
             yield from _scalar_leaves(item)
         return
