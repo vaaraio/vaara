@@ -17,6 +17,17 @@ import hashlib
 import hmac
 from typing import Any
 
+# Order of the P-256 group. ECDSA (r, s) and (r, n - s) both verify, so a
+# signer that emits either gives one signing act two valid encodings. Every
+# ES256 signer here emits the low half (s <= n // 2), as in Bitcoin BIP 62
+# and Ethereum EIP-2; verifiers still accept both so earlier records verify.
+P256_ORDER = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
+
+
+def low_s(s: int) -> int:
+    """Return the low-half form of an ECDSA P-256 ``s`` value."""
+    return P256_ORDER - s if s > P256_ORDER // 2 else s
+
 
 def sign_hs256(payload: bytes, *, shared_secret: bytes) -> str:
     return hmac.new(shared_secret, payload, hashlib.sha256).hexdigest()
@@ -41,7 +52,7 @@ def sign_es256(payload: bytes, *, private_key: Any) -> str:
 
     der = private_key.sign(payload, ec.ECDSA(hashes.SHA256()))
     r, s = decode_dss_signature(der)
-    return r.to_bytes(32, "big").hex() + s.to_bytes(32, "big").hex()
+    return r.to_bytes(32, "big").hex() + low_s(s).to_bytes(32, "big").hex()
 
 
 def verify_es256(
