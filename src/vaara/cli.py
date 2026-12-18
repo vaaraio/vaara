@@ -3409,9 +3409,13 @@ def _cmd_verify_bundle(args: argparse.Namespace) -> int:
         )
         return 2
 
+    from vaara._strict_json import loads_strict
+
     try:
-        doc = json.loads(path.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError) as exc:
+        # A member named twice in one object is refused: a first-wins reader
+        # would verify a different bundle from the same bytes.
+        doc = loads_strict(path.read_text(encoding="utf-8"))
+    except (ValueError, OSError) as exc:
         print(f"vaara verify-bundle: cannot read bundle JSON: {exc}", file=sys.stderr)
         return 1
     try:
@@ -3471,9 +3475,13 @@ def _cmd_verify_record(args: argparse.Namespace) -> int:
     if not path.is_file():
         print(f"vaara verify-record: not a file: {path}", file=sys.stderr)
         return 2
+    from vaara._strict_json import loads_strict
+
     try:
-        doc = json.loads(path.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError) as exc:
+        # A member named twice in one object is refused, as verify-bundle and
+        # trail verify do: the same bytes would read two ways.
+        doc = loads_strict(path.read_text(encoding="utf-8"))
+    except (ValueError, OSError) as exc:
         print(f"vaara verify-record: cannot read record JSON: {exc}", file=sys.stderr)
         return 1
 
@@ -4069,9 +4077,11 @@ def _cmd_verify_contiguity(args: argparse.Namespace) -> int:
 
     Reads the ``evidence`` half of each ``*-authz.json`` file and checks that the
     per-boundary sequence is contiguous. Exit 0 when the held set is consistent,
-    1 when a gap is found, 2 on a usage or input error. Consistent is not
-    complete: a tail removed before the set was held shows only through a held
-    seal, and this command checks no external anchor.
+    1 when a gap is found, 2 on a usage or input error, 3 when the set is EMPTY
+    (no completeness block for the boundary: nothing held, so nothing verified,
+    never a pass). Consistent is not complete: a tail removed before the set was
+    held shows only through a held seal, and this command checks no external
+    anchor.
     """
     from vaara.credential import evidence_binding_ok, verify_contiguity
 
@@ -4162,7 +4172,14 @@ def _cmd_verify_contiguity(args: argparse.Namespace) -> int:
     # trustworthy pass. In particular a wrong key drops every receipt, leaving
     # an empty set that verify_contiguity would otherwise report as ok=true
     # (a vacuous pass). Fail closed instead.
-    ok = report.ok and not (verifying_material is not None and dropped)
+    unauthenticated = verifying_material is not None and bool(dropped)
+    ok = report.ok and not unauthenticated
+    if unauthenticated:
+        verdict, rc = "incomplete", 1
+    elif report.empty:
+        verdict, rc = "empty", 3
+    else:
+        verdict, rc = report.verdict, (0 if ok else 1)
 
     if args.json:
         print(
@@ -4180,6 +4197,7 @@ def _cmd_verify_contiguity(args: argparse.Namespace) -> int:
                     # This command takes no anchor, so none is ever checked.
                     "anchorChecked": False,
                     "ok": ok,
+                    "verdict": verdict,
                 },
                 indent=2,
             )
@@ -4192,7 +4210,7 @@ def _cmd_verify_contiguity(args: argparse.Namespace) -> int:
                 "verify under --key; completeness cannot be authenticated",
                 file=sys.stderr,
             )
-    return 0 if ok else 1
+    return rc
 
 
 def _cmd_release_check(args: argparse.Namespace) -> int:

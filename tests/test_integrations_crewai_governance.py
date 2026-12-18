@@ -325,3 +325,19 @@ def test_register_without_crewai_raises(monkeypatch):
     monkeypatch.setitem(sys.modules, "crewai.hooks", None)
     with pytest.raises(ImportError, match=r"vaara\[crewai\]"):
         register(VaaraGovernance())
+
+
+def test_a_run_with_no_tool_calls_verifies_empty_not_ok():
+    """A crew whose hooks never fired holds nothing: that is not a clean run."""
+    gov = VaaraGovernance()
+    report = gov.verify_run("crew-1")
+    assert not report.ok
+    assert report.empty
+
+
+def test_a_sealed_run_of_zero_tool_calls_verifies_ok():
+    gov = VaaraGovernance()
+    gov.finalize_run("crew-1")
+    report = gov.verify_run("crew-1")
+    assert report.ok
+    assert not report.empty

@@ -281,6 +281,9 @@ class VaaraGovernance:
         crew.kickoff(...)
         assert gov.verify_run().ok     # no tool-call record was dropped
 
+    A run that made no tool calls holds nothing and verifies ``empty``, not
+    ``ok``; call ``finalize_run()`` to seal it at zero if that was intended.
+
     The boundary a sequence is scoped to is the crew run: by default the crew's
     id, overridable via ``boundary_id_for``. v0 runs in recording mode (every
     call allowed and recorded) and the before hook fails open, because a

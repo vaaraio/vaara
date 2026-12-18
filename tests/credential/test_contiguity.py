@@ -94,13 +94,48 @@ def test_duplicate_seq_is_flagged():
     assert "duplicate seq: 1" in report.gap_report()
 
 
-def test_empty_or_no_completeness_is_vacuously_complete():
-    assert verify_contiguity([]).ok
+def test_an_empty_set_is_empty_never_a_pass():
+    # Nothing held proves nothing: an empty set must not read as a clean run.
+    report = verify_contiguity([])
+    assert not report.ok
+    assert report.empty
+    assert report.verdict == "empty"
+    assert report.present == 0 and report.expected == 0
+    assert "EMPTY" in report.gap_report()
+
+
+def test_records_without_completeness_are_empty_never_a_pass():
     plain = [{"schema": "vaara.authorization/v0", "verdict": "allow"}]
     report = verify_contiguity(plain)
+    assert not report.ok
+    assert report.empty
+    assert report.verdict == "empty"
+    assert "no completeness" in report.gap_report()
+
+
+def test_a_boundary_absent_from_the_set_is_empty():
+    report = verify_contiguity(_stream(3, "boundary-a"), boundary_id="boundary-z")
+    assert not report.ok
+    assert report.empty
+    assert report.boundary_id == "boundary-z"
+
+
+def test_a_seal_over_zero_is_a_consistent_empty_run_not_empty():
+    # The issuer signed that the run had no decisions: a positive statement,
+    # unlike a set that holds nothing at all.
+    seal = {"completeness": {"boundaryId": BOUNDARY, "sealed": True, "total": 0}}
+    report = verify_contiguity([seal])
     assert report.ok
-    assert report.expected == 0
-    assert "no completeness asserted" in report.gap_report()
+    assert not report.empty
+    assert report.sealed
+    assert report.verdict == "consistent"
+    assert "sealed at 0" in report.gap_report()
+
+
+def test_verdict_names_each_outcome():
+    assert verify_contiguity(_stream(3)).verdict == "consistent"
+    gappy = [r for r in _stream(3) if r["completeness"]["seq"] != 1]
+    assert verify_contiguity(gappy).verdict == "incomplete"
 
 
 def test_multiple_boundaries_requires_disambiguation():

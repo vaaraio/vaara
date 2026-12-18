@@ -194,9 +194,11 @@ def _es256_sign(private_key: Any, to_sign: bytes) -> bytes:
     from cryptography.hazmat.primitives import hashes
     from cryptography.hazmat.primitives.asymmetric import ec, utils
 
+    from vaara.attestation._attest_signing import low_s
+
     der = private_key.sign(to_sign, ec.ECDSA(hashes.SHA256()))
     r, s = utils.decode_dss_signature(der)
-    return r.to_bytes(32, "big") + s.to_bytes(32, "big")
+    return r.to_bytes(32, "big") + low_s(s).to_bytes(32, "big")
 
 
 def _es256_verify(public_key: Any, signature: bytes, to_verify: bytes) -> bool:

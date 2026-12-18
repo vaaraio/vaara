@@ -28,7 +28,9 @@ exception), ``shell_syntax: true`` (the pattern is shell syntax, so a
 heredoc body read by Python or Node is not matched; see
 ``without_inert_heredocs``, and quoted text an ``echo`` or ``grep`` only prints
 is not matched; see ``without_quoted_data``) and ``any_field: false`` (the pattern reads one named field and
-must not run over arbitrary arguments). Booleans and numbers in the input match as their JSON text.
+must not run over arbitrary arguments). Booleans and numbers in the input match as their JSON text;
+a list or object in a named field matches as its canonical JSON, each scalar leaf and each list of
+scalars joined by spaces (``field_texts``); a null reads as an absent field.
 """
 from __future__ import annotations
 
@@ -110,6 +112,48 @@ def field_text(value: Any) -> Optional[str]:
     if isinstance(value, (bool, int, float)):
         return json.dumps(value)
     return None
+
+
+def _scalar_leaves(value: Any):
+    """Every scalar under ``value`` as text, and each all-scalar list joined
+    by spaces (an argv such as ``["rm", "-rf", "/"]`` reads as the line a
+    shell would run)."""
+    if isinstance(value, dict):
+        for item in value.values():
+            yield from _scalar_leaves(item)
+        return
+    if isinstance(value, list):
+        texts = [field_text(item) for item in value]
+        if value and all(text is not None for text in texts):
+            yield " ".join(texts)
+        for item in value:
+            yield from _scalar_leaves(item)
+        return
+    text = field_text(value)
+    if text is not None:
+        yield text
+
+
+def field_texts(value: Any) -> list[str]:
+    """Every text a field-scoped rule reads from ``value``.
+
+    A string, boolean or number is its one text. A null reads as an absent
+    field (``""``). A list or object reads as its canonical JSON, each scalar
+    leaf, and each list of scalars joined by spaces, so a rule cannot be
+    stepped around by wrapping the value: an anchored "anything but a valid
+    line" rule still sees the wrapper, a whole-value rule still sees the
+    leaf. Before 2026-11-11 a non-scalar field was skipped (fail open).
+    """
+    if value is None:
+        return [""]
+    text = field_text(value)
+    if text is not None:
+        return [text]
+    out = [json.dumps(value, sort_keys=True, ensure_ascii=False)]
+    for leaf in _scalar_leaves(value):
+        if leaf not in out:
+            out.append(leaf)
+    return out
 
 
 _PATCH_PATH = re.compile(
@@ -221,15 +265,15 @@ def _match_named(
         if regex is None:
             continue
         for field in rule.get("fields", []):
-            value = field_text(tool_input.get(field, ""))
-            if value is not None and field in _SHELL_FIELDS:
-                value = without_inert_heredocs(value, bool(rule.get("shell_syntax")))
-                if rule.get("shell_syntax"):
-                    value = without_quoted_data(value)
-            if value is not None and field in _PATH_FIELDS:
-                value = value.replace("\\", "/")
-            if value is not None and regex.search(value):
-                return rule.get("id", "unknown"), rule.get("message", "deny rule matched")
+            for value in field_texts(tool_input.get(field, "")):
+                if field in _SHELL_FIELDS:
+                    value = without_inert_heredocs(value, bool(rule.get("shell_syntax")))
+                    if rule.get("shell_syntax"):
+                        value = without_quoted_data(value)
+                if field in _PATH_FIELDS:
+                    value = value.replace("\\", "/")
+                if regex.search(value):
+                    return rule.get("id", "unknown"), rule.get("message", "deny rule matched")
     return None
 
 

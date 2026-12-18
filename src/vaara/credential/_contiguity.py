@@ -86,6 +86,13 @@ class ContiguityReport:
     ``fork`` when the records differ, ``replay`` when every copy is the same
     record. Both fail the set; the kind tells a holder whether the issuer kept
     two histories or a record was handed over twice.
+
+    ``empty`` is true when the set held no completeness block for the boundary
+    at all: no sequenced receipt and no seal. Nothing held proves nothing, so an
+    empty set is never ``ok``; it is its own verdict, distinct from a gap, so a
+    holder can tell "wrong input or a recorder that never ran" from "a record
+    was dropped". A seal asserting ``total: 0`` is not empty: the issuer stated
+    the run had no decisions, and that set is ``ok``.
     """
 
     boundary_id: str
@@ -98,12 +105,29 @@ class ContiguityReport:
     worst_case_class: Optional[str] = None
     sealed: bool = False
     duplicates: list[dict[str, Any]] = field(default_factory=list)
+    empty: bool = False
+
+    @property
+    def verdict(self) -> str:
+        """``consistent``, ``incomplete`` or ``empty``."""
+        if self.empty:
+            return "empty"
+        return "consistent" if self.ok else "incomplete"
 
     def gap_report(self) -> str:
         """A short human-readable verdict naming any gaps."""
+        if self.empty:
+            return (
+                f"boundary {self.boundary_id!r}: EMPTY, no completeness held "
+                f"(no sequenced receipt and no seal for this boundary); "
+                f"nothing verified"
+            )
         if self.ok:
             if self.expected == 0:
-                return f"boundary {self.boundary_id!r}: no completeness asserted"
+                return (
+                    f"boundary {self.boundary_id!r}: consistent, run sealed at 0 "
+                    f"receipts, no anchor checked"
+                )
             seal = "seal held" if self.sealed else "no seal held"
             return (
                 f"boundary {self.boundary_id!r}: consistent, {self.present} receipt(s), "
@@ -254,6 +278,11 @@ def verify_contiguity(
     names the specific receipts absent. A passing one says the held set is
     consistent with itself; it does not say nothing was cut off the end.
 
+    A set holding no completeness block for the boundary (no records, records
+    without one, or a ``boundary_id`` the set does not name) is reported
+    ``empty`` and is never ``ok``: an empty set proves nothing. Only a seal
+    asserting ``total: 0`` makes a zero-receipt run pass.
+
     An optional sealing block (``{"sealed": True, "total": N}``) finalizes a run
     and lets a dropped tail be caught; without it, dropping the last record(s)
     is invisible from the held set alone. See the inline note below. The seal may
@@ -300,7 +329,9 @@ def verify_contiguity(
 
     if not seq_blocks:
         # Nothing but a possible seal. A seal asserting N over zero held records
-        # is a fully-dropped run; no seal and no records is a no-op.
+        # is a fully-dropped run; a seal asserting 0 is a stated empty run. No
+        # seal and no records is EMPTY: nothing held, so nothing is verified,
+        # and it must never read as a pass.
         return ContiguityReport(
             boundary_id=boundary,
             present=0,
@@ -308,9 +339,10 @@ def verify_contiguity(
             missing_seqs=list(range(sealed_total)),
             duplicate_seqs=[],
             count_mismatches=[],
-            ok=(sealed_total == 0),
+            ok=(sealed and sealed_total == 0),
             worst_case_class=worst_case_class,
             sealed=sealed,
+            empty=not sealed,
         )
 
     seqs = [int(b["seq"]) for b in seq_blocks]
