@@ -6,11 +6,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
-## [2.17.1] - 2026-12-07
+## [2.17.1] - 2026-12-18
 
-Security fixes on top of 2.17.0. Nothing else changes.
+Security fixes and one false-refusal fix on top of 2.17.0.
 
 ### Fixed
+- ES256 signers (`sign_es256` and the COSE receipt signer) emit the low-s form only. ECDSA (r, s) and (r, n - s) both verify, so one signing act had two valid encodings, and digests that cover the signature (`existenceProof.recordDigest`, a predecessor's `attestationDigest`) differed between the two copies. Verification is unchanged: verifiers still accept both halves, so records signed earlier keep verifying and a third party can still make the high-s twin of a signature. Our own output is now canonical. Malleability on the verify side stays open.
 - Deny rules scoped to a field read list, object and null values instead of skipping them. `field_text` returned nothing for a non-scalar value and the named matcher skipped the field, so wrapping a value in a list or object stepped around any rule scoped to that field. A list or object now reads as its canonical JSON, each scalar leaf, and each all-scalar list joined by spaces (an argv); a null reads as an absent field. Same fix in the plugin hook's standalone matcher.
 - `vaara verify-decision`, `vaara verify-bundle`, `vaara verify-record` and `verify_receipt_file` refuse a JSON document that names one member twice in an object, at any depth, with `duplicate member "<name>"`. They read with `json.loads`, so a repeated member resolved last-wins: a decision receipt with `"decision": "deny"` before the real `"allow"` verified while a first-wins reader saw deny. `vaara trail verify` already refused this. New `vaara._strict_json.loads_strict`. The decision record parser also refuses a `backLink.attestationDigest` without the `sha256:` tag, as the emitter and the CDDL already do.
 - `vaara receipt verify-decision` reports a receipt whose evidence carries a float as unreadable (not a decision receipt) and goes on with the batch. The error escaped as a traceback and the remaining receipts went unreported.
