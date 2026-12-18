@@ -128,3 +128,57 @@ def test_json_says_whether_a_seal_was_held_and_that_no_anchor_was_checked(
     sealed = json.loads(capsys.readouterr().out)
     assert sealed["sealed"] is True
     assert sealed["anchorChecked"] is False
+
+
+# An empty set is its own verdict (exit 3), never a pass: a peer implementer
+# shipped "empty verifies" and fixed it the same way (SCITT list, 16.11.2026).
+
+
+def test_files_without_completeness_exit_three_as_empty(tmp_path, capsys):
+    (tmp_path / "a-authz.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "b-authz.json").write_text(
+        json.dumps({"evidence": {"schema": "vaara.authorization/v0"}}),
+        encoding="utf-8",
+    )
+    rc = main(["verify-contiguity", str(tmp_path)])
+    assert rc == 3
+    assert "EMPTY" in capsys.readouterr().out
+
+
+def test_empty_json_says_empty(tmp_path, capsys):
+    (tmp_path / "a-authz.json").write_text("{}", encoding="utf-8")
+    rc = main(["verify-contiguity", "--json", str(tmp_path)])
+    assert rc == 3
+    out = json.loads(capsys.readouterr().out)
+    assert out["ok"] is False
+    assert out["verdict"] == "empty"
+
+
+def test_a_boundary_not_in_the_set_exits_three(tmp_path, capsys):
+    _stream(tmp_path, 3)
+    rc = main(["verify-contiguity", "--boundary", "other", str(tmp_path)])
+    assert rc == 3
+
+
+def test_a_seal_over_zero_exits_zero(tmp_path, capsys):
+    (tmp_path / "seal-authz.json").write_text(
+        json.dumps(
+            {"evidence": {"completeness": {
+                "boundaryId": BOUNDARY, "sealed": True, "total": 0}}}
+        ),
+        encoding="utf-8",
+    )
+    rc = main(["verify-contiguity", "--json", str(tmp_path)])
+    assert rc == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["verdict"] == "consistent"
+    assert out["sealed"] is True
+
+
+def test_json_verdicts_for_pass_and_gap(tmp_path, capsys):
+    _stream(tmp_path, 3)
+    assert main(["verify-contiguity", "--json", str(tmp_path)]) == 0
+    assert json.loads(capsys.readouterr().out)["verdict"] == "consistent"
+    _authz(tmp_path, 1, 2).unlink()
+    assert main(["verify-contiguity", "--json", str(tmp_path)]) == 1
+    assert json.loads(capsys.readouterr().out)["verdict"] == "incomplete"

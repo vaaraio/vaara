@@ -6,6 +6,19 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [2.17.1] - 2026-12-18
+
+### Added
+- Deny rule `request_header_contact_address`, on by default: a shell command that puts an email address into an outgoing request's User-Agent or From header (`curl -A`, `--user-agent`, `wget -U`, `-H "User-Agent: ..."`, `-H "From: ..."`, a `User-Agent` value in a Python headers dict or `addheaders` list) is refused. A site that asks crawlers for a contact address otherwise gets whichever address the agent holds in context, usually its user's. Mail headers, form bodies, query strings and `grep -A` are not matched; MCP arguments and file contents are not read by this rule. `VAARA_ALLOW_HEADER_ADDRESS=1` lifts it when the operator chose the address. The bundled set is now 49 rules.
+
+### Fixed
+- ES256 signers (`sign_es256` and the COSE receipt signer) emit the low-s form only. ECDSA (r, s) and (r, n - s) both verify, so one signing act had two valid encodings, and digests that cover the signature (`existenceProof.recordDigest`, a predecessor's `attestationDigest`) differed between the two copies. Verification is unchanged: verifiers still accept both halves, so records signed earlier keep verifying and a third party can still make the high-s twin of a signature. Our own output is now canonical. Malleability on the verify side stays open.
+- Deny rules scoped to a field read list, object and null values instead of skipping them. `field_text` returned nothing for a non-scalar value and the named matcher skipped the field, so wrapping a value in a list or object stepped around any rule scoped to that field. A list or object now reads as its canonical JSON, each scalar leaf, and each all-scalar list joined by spaces (an argv); a null reads as an absent field. Same fix in the plugin hook's standalone matcher.
+- `vaara verify-decision`, `vaara verify-bundle`, `vaara verify-record` and `verify_receipt_file` refuse a JSON document that names one member twice in an object, at any depth, with `duplicate member "<name>"`. They read with `json.loads`, so a repeated member resolved last-wins: a decision receipt with `"decision": "deny"` before the real `"allow"` verified while a first-wins reader saw deny. `vaara trail verify` already refused this. New `vaara._strict_json.loads_strict`. The decision record parser also refuses a `backLink.attestationDigest` without the `sha256:` tag, as the emitter and the CDDL already do.
+- `vaara receipt verify-decision` reports a receipt whose evidence carries a float as unreadable (not a decision receipt) and goes on with the batch. The error escaped as a traceback and the remaining receipts went unreported.
+- An empty set no longer verifies as complete. `verify_contiguity` over records that hold no completeness block for the boundary (no receipts, receipts without the block, or a `--boundary` the set does not name) returns `ok=false` with `empty=true`, and `vaara verify-contiguity` exits 3 with `EMPTY ... nothing verified` instead of exit 0 with "no completeness asserted". `ContiguityReport` gains `empty` and `verdict` (`consistent`, `incomplete`, `empty`); the `--json` output gains `verdict`. A seal asserting `total: 0` still passes. `VaaraGovernance.verify_run()` on a crew run with no tool calls and no seal reads empty, not ok.
+- Deny rule `git_exec_config_shell` no longer refuses a read of an exec key followed by shell syntax. A redirect, a pipe, `||`, `&&`, `;`, `&`, a `#` comment or a new line after the key was taken as the value being set, so `$(git config <key> 2>/dev/null || echo .git/hooks)` was blocked. A value now has to follow on the same line (a `\` continuation still counts) and start with something other than a shell operator. Sets stay refused, including a set followed by a redirect.
+
 ## [2.17.0] - 2026-10-29
 
 ### Added

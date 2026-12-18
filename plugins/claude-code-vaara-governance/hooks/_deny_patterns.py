@@ -63,6 +63,40 @@ def _field_text(value) -> str | None:
     return None
 
 
+def _scalar_leaves(value):
+    if isinstance(value, dict):
+        for item in value.values():
+            yield from _scalar_leaves(item)
+        return
+    if isinstance(value, list):
+        texts = [_field_text(item) for item in value]
+        if value and all(text is not None for text in texts):
+            yield " ".join(texts)
+        for item in value:
+            yield from _scalar_leaves(item)
+        return
+    text = _field_text(value)
+    if text is not None:
+        yield text
+
+
+def _field_texts(value) -> list[str]:
+    """Every text a field-scoped rule reads, as vaara.deny_rules.field_texts:
+    a null is an absent field, a list or object is its canonical JSON plus
+    each scalar leaf plus each list of scalars joined by spaces. A wrapped
+    value used to skip the rule (fail open)."""
+    if value is None:
+        return [""]
+    text = _field_text(value)
+    if text is not None:
+        return [text]
+    out = [json.dumps(value, sort_keys=True, ensure_ascii=False)]
+    for leaf in _scalar_leaves(value):
+        if leaf not in out:
+            out.append(leaf)
+    return out
+
+
 def match_deny_rule(
     rules: list[dict], tool_name: str, tool_input: dict
 ) -> tuple[str, str] | None:
@@ -70,7 +104,7 @@ def match_deny_rule(
 
     ``match_any`` rules fire on any call to a listed tool. Booleans and
     numbers in the input are matched as their JSON text, so a rule can
-    say ``durable`` must not be ``true``.
+    say ``durable`` must not be ``true``; lists and objects as ``_field_texts``.
     """
     for rule in rules:
         if tool_name not in rule.get("tools", []):
@@ -87,13 +121,11 @@ def match_deny_rule(
         except re.error:
             continue
         for field in rule.get("fields", []):
-            value = _field_text(tool_input.get(field, ""))
-            if value is None:
-                continue
-            # A Windows path arrives with backslashes and the rules are
-            # written with "/"; fold them, as vaara.deny_rules does.
-            if field in _PATH_FIELDS:
-                value = value.replace("\\", "/")
-            if regex.search(value):
-                return rule.get("id", "unknown"), rule.get("message", "deny rule matched")
+            for value in _field_texts(tool_input.get(field, "")):
+                # A Windows path arrives with backslashes and the rules are
+                # written with "/"; fold them, as vaara.deny_rules does.
+                if field in _PATH_FIELDS:
+                    value = value.replace("\\", "/")
+                if regex.search(value):
+                    return rule.get("id", "unknown"), rule.get("message", "deny rule matched")
     return None
